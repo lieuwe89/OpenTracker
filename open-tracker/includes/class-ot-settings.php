@@ -77,7 +77,7 @@ class OT_Settings {
 					<tr>
 						<th scope="row">
 							<label for="ot-external-origins">
-								<?php esc_html_e( 'Allowed external sites', 'open-tracker' ); ?>
+								<?php esc_html_e( 'Additional allowed external sites', 'open-tracker' ); ?>
 							</label>
 						</th>
 						<td>
@@ -89,7 +89,7 @@ class OT_Settings {
 								class="large-text code"
 							><?php echo esc_textarea( self::format_origins_for_textarea() ); ?></textarea>
 							<p class="description">
-								<?php esc_html_e( 'Enter one origin per line, for example https://playground.example.com. Only these origins may send external tracking data.', 'open-tracker' ); ?>
+								<?php esc_html_e( 'HTTPS subdomains of this WordPress site are allowed automatically. Enter any additional external origin on its own line, for example https://analytics.example.com.', 'open-tracker' ); ?>
 							</p>
 						</td>
 					</tr>
@@ -101,7 +101,7 @@ class OT_Settings {
 			<hr>
 
 			<h2><?php esc_html_e( 'Static site tracker snippet', 'open-tracker' ); ?></h2>
-			<p><?php esc_html_e( 'Add this snippet before the closing body tag on each approved static or custom site.', 'open-tracker' ); ?></p>
+			<p><?php esc_html_e( 'Add this snippet before the closing body tag on each subdomain or approved external site.', 'open-tracker' ); ?></p>
 			<textarea
 				id="ot-tracker-snippet"
 				rows="3"

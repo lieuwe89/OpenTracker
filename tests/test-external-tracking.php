@@ -14,6 +14,8 @@ $ot_test_options = array(
 	),
 );
 
+$ot_test_home_url = 'https://www.lieuwejongsma.nl';
+
 if ( ! function_exists( 'get_option' ) ) {
 	function get_option( $name, $default = false ) {
 		global $ot_test_options;
@@ -71,6 +73,14 @@ if ( ! function_exists( 'absint' ) ) {
 if ( ! function_exists( 'rest_url' ) ) {
 	function rest_url( $path = '' ) {
 		return 'https://www.lieuwejongsma.nl/wp-json/' . ltrim( $path, '/' );
+	}
+}
+
+if ( ! function_exists( 'home_url' ) ) {
+	function home_url() {
+		global $ot_test_home_url;
+
+		return $ot_test_home_url;
 	}
 }
 
@@ -208,9 +218,43 @@ ot_assert_true(
 );
 
 ot_assert_false(
-	OT_External_Tracking::is_allowed_origin( 'https://unknown.lieuwejongsma.nl' ),
-	'Unknown origin is rejected.'
+	OT_External_Tracking::is_allowed_origin( 'https://unknown.example.com' ),
+	'Unrelated origin is rejected.'
 );
+
+ot_assert_true(
+	OT_External_Tracking::is_allowed_origin( 'https://mapexplorer.lieuwejongsma.nl' ),
+	'HTTPS subdomains of the WordPress site domain are allowed automatically.'
+);
+
+ot_assert_true(
+	OT_External_Tracking::is_allowed_origin( 'https://preview.mapexplorer.lieuwejongsma.nl' ),
+	'Nested HTTPS subdomains are allowed automatically.'
+);
+
+ot_assert_false(
+	OT_External_Tracking::is_allowed_origin( 'http://mapexplorer.lieuwejongsma.nl' ),
+	'HTTP subdomains are not allowed automatically.'
+);
+
+ot_assert_false(
+	OT_External_Tracking::is_allowed_origin( 'https://evil-lieuwejongsma.nl' ),
+	'Lookalike domains are not treated as subdomains.'
+);
+
+ot_assert_false(
+	OT_External_Tracking::is_allowed_origin( 'https://mapexplorer.lieuwejongsma.nl:8443' ),
+	'Non-standard ports are not trusted automatically.'
+);
+
+$ot_test_home_url = 'https://www.local';
+
+ot_assert_false(
+	OT_External_Tracking::is_allowed_origin( 'https://app.local' ),
+	'A short www host does not broaden automatic trust to an entire local suffix.'
+);
+
+$ot_test_home_url = 'https://www.lieuwejongsma.nl';
 
 ot_assert_true(
 	OT_External_Tracking::is_allowed_page_url(
@@ -218,6 +262,11 @@ ot_assert_true(
 		'https://playground.lieuwejongsma.nl'
 	),
 	'Page URL may be tracked when it belongs to the request origin.'
+);
+
+ot_assert_true(
+	OT_External_Tracking::is_allowed_page_url( 'https://mapexplorer.lieuwejongsma.nl/map/' ),
+	'Page URLs on automatic subdomains are allowed without a supplied request origin.'
 );
 
 ot_assert_false(
@@ -280,6 +329,21 @@ ot_assert_true(
 	),
 	'Approved external origin may send a hit without a nonce.'
 );
+
+$_SERVER['HTTP_ORIGIN'] = 'https://mapexplorer.lieuwejongsma.nl';
+
+ot_assert_true(
+	$rest_api->check_permission(
+		new OT_Test_REST_Request(
+			array(),
+			array( 'page_url' => 'https://mapexplorer.lieuwejongsma.nl/map/' ),
+			'/open-tracker/v1/hit'
+		)
+	),
+	'An automatically allowed subdomain may send a hit without a nonce.'
+);
+
+$_SERVER['HTTP_ORIGIN'] = 'https://playground.lieuwejongsma.nl';
 
 $wrong_host_result = $rest_api->check_permission(
 	new OT_Test_REST_Request(

@@ -50,7 +50,7 @@ After activation, the plugin starts working immediately:
 
 - **Dashboard**: Navigate to **OpenTracker** in the admin sidebar
 - **Tracking**: The front-end script is automatically added to all public pages
-- **External static sites**: Add approved subdomains in **OpenTracker → Settings**, then copy the generated tracker snippet into each static/custom site
+- **External static sites**: Copy the generated tracker snippet into each HTTPS subdomain; add unrelated external origins in **OpenTracker → Settings**
 - **Uptime checks**: Run every 5 minutes via WP-Cron
 - **Reports**: Sent on the first day of each month
 
@@ -64,10 +64,10 @@ After activation, the plugin starts working immediately:
 OpenTracker is designed with privacy in mind:
 
 - **IP anonymisation**: The last octet (IPv4) or last 80 bits (IPv6) are zeroed before hashing. Raw IP addresses are never stored.
-- **No cookies**: The tracking script does not set any cookies.
+- **First-party analytics cookies**: The tracker stores an `ot_visitor` identifier for up to 365 days and an `ot_session` identifier for the browser session. Both use `SameSite=Lax` and stay on the tracked site.
 - **No external requests**: All data stays in your database. The only external resource is Chart.js loaded from a CDN for the admin dashboard.
 - **Admin exclusion**: Logged-in administrators are not tracked.
-- **External tracking allowlist**: Static/custom sites can only send browser tracking events from origins approved in the plugin settings.
+- **External tracking boundary**: HTTPS subdomains of the WordPress site are trusted automatically; unrelated static/custom sites must be approved explicitly in the plugin settings.
 - **Auto-cleanup**: Raw data older than 30 days is deleted after each monthly report.
 
 ## External Static Site Tracking
@@ -75,17 +75,16 @@ OpenTracker is designed with privacy in mind:
 OpenTracker can also collect analytics from static or custom subdomains while keeping the WordPress site as the single analytics collector.
 
 1. Go to **OpenTracker → Settings** in WordPress.
-2. Add one approved origin per line, for example:
+2. HTTPS subdomains of the WordPress site domain are accepted automatically. For unrelated external sites, add one approved origin per line, for example:
    ```text
-   https://playground.lieuwejongsma.nl
-   https://palimpsest.lieuwejongsma.nl
-   https://groningen-1926.lieuwejongsma.nl
+   https://analytics.example.com
+   https://projects.example.net
    ```
 3. Save the settings.
 4. Copy the generated tracker snippet from the same settings page.
 5. Paste it before the closing `</body>` tag on each approved static/custom site.
 
-The same snippet works on every approved subdomain. OpenTracker records the full page URL, so dashboard entries remain separated by host and path.
+The same snippet works on every HTTPS subdomain and explicitly approved external origin. OpenTracker records the full page URL, so dashboard entries remain separated by host and path. HTTP subdomains and lookalike domains are not trusted automatically.
 
 ## Database Tables
 

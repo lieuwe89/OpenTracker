@@ -5,6 +5,7 @@ const vm = require('vm');
 const scriptPath = path.join(__dirname, '..', 'open-tracker', 'assets', 'js', 'ot-tracker.js');
 const source = fs.readFileSync(scriptPath, 'utf8');
 const requests = [];
+const cookieJar = new Map();
 
 function FakeXHR() {
 	this.headers = {};
@@ -46,6 +47,19 @@ const context = {
 		addEventListener: function () {},
 	},
 	document: {
+		get cookie() {
+			return Array.from(cookieJar.entries())
+				.map(([name, value]) => `${name}=${value}`)
+				.join('; ');
+		},
+		set cookie(cookie) {
+			const pair = String(cookie).split(';', 1)[0];
+			const separator = pair.indexOf('=');
+
+			if (separator !== -1) {
+				cookieJar.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
+			}
+		},
 		currentScript: {
 			getAttribute: function (name) {
 				if (name === 'data-ot-rest-url') {

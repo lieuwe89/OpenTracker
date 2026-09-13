@@ -103,7 +103,47 @@ class OT_External_Tracking {
 			return false;
 		}
 
-		return in_array( $origin, self::get_allowed_origins(), true );
+		return in_array( $origin, self::get_allowed_origins(), true )
+			|| self::is_site_subdomain_origin( $origin );
+	}
+
+	/**
+	 * Determine whether an origin is an HTTPS subdomain of the WordPress site.
+	 *
+	 * A leading www. on the site host is ignored so a site installed at
+	 * www.example.com automatically accepts app.example.com.
+	 *
+	 * @param string $origin Normalized request origin.
+	 * @return bool
+	 */
+	private static function is_site_subdomain_origin( $origin ) {
+		$parts = wp_parse_url( $origin );
+		if ( ! is_array( $parts ) || 'https' !== $parts['scheme'] || empty( $parts['host'] ) ) {
+			return false;
+		}
+
+		if ( isset( $parts['port'] ) && 443 !== absint( $parts['port'] ) ) {
+			return false;
+		}
+
+		$site_host = wp_parse_url( home_url(), PHP_URL_HOST );
+		if ( ! is_string( $site_host ) || '' === $site_host ) {
+			return false;
+		}
+
+		$site_host = strtolower( $site_host );
+		if ( 0 === strpos( $site_host, 'www.' ) ) {
+			$site_domain = substr( $site_host, 4 );
+			if ( false !== strpos( $site_domain, '.' ) ) {
+				$site_host = $site_domain;
+			}
+		}
+
+		$origin_host = strtolower( $parts['host'] );
+		$suffix      = '.' . $site_host;
+
+		return strlen( $origin_host ) > strlen( $suffix )
+			&& $suffix === substr( $origin_host, -strlen( $suffix ) );
 	}
 
 	/**
@@ -127,7 +167,7 @@ class OT_External_Tracking {
 				&& self::is_allowed_origin( $origin );
 		}
 
-		return in_array( $page_origin, self::get_allowed_origins(), true );
+		return self::is_allowed_origin( $page_origin );
 	}
 
 	/**
