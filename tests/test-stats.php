@@ -1,6 +1,11 @@
 <?php
 
 define( 'ABSPATH', '/tmp/wordpress/' );
+define( 'DAY_IN_SECONDS', 86400 );
+
+function esc_sql( $s ) {
+	return addslashes( $s );
+}
 
 require __DIR__ . '/../open-tracker/includes/class-ot-stats.php';
 
@@ -77,7 +82,20 @@ foreach ( $filtered as $method => $args ) {
 
 	$sql = ot_sql_of( new OT_Stats(), $method, $args );
 	ot_assert_same( false, strpos( $sql, 'traffic_class' ), "$method is unfiltered by default." );
+	ot_assert_same( false, strpos( $sql, 'page_url =' ), "$method has no page filter by default." );
+
+	$sql = ot_sql_of( new OT_Stats( false, "https://x.nl/it's/" ), $method, $args );
+	ot_assert_same( true, false !== strpos( $sql, "page_url = 'https://x.nl/it\\'s/'" ), "$method filters on the escaped page." );
 }
+
+// get_visits_per_day fills days without visits with 0.
+$wpdb->rows = array( (object) array( 'visit_date' => gmdate( 'Y-m-d' ), 'visit_count' => '4' ) );
+$per_day    = ( new OT_Stats() )->get_visits_per_day( 7 );
+ot_assert_same( 8, count( $per_day ), 'One row per day, today included.' );
+ot_assert_same( gmdate( 'Y-m-d', time() - 7 * DAY_IN_SECONDS ), $per_day[0]->visit_date, 'Series starts $days ago.' );
+ot_assert_same( 0, $per_day[0]->visit_count, 'Missing day counts as 0.' );
+ot_assert_same( 4, $per_day[7]->visit_count, 'Existing day keeps its count.' );
+$wpdb->rows = array();
 
 $sql = ot_sql_of( new OT_Stats( true ), 'get_total_visits_range', array( '2026-11-01 00:00:00', '2026-11-30 23:59:59' ) );
 ot_assert_same( false, strpos( $sql, 'traffic_class' ), 'Range methods (monthly report) stay unfiltered.' );

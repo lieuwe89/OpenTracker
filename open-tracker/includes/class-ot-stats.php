@@ -21,35 +21,51 @@ class OT_Stats {
 	private $humans_only;
 
 	/**
-	 * @param bool $humans_only Limit days-based visit stats to human (and pre-feature) traffic.
+	 * Exact page_url that visit queries are limited to; '' means all pages.
+	 *
+	 * @var string
 	 */
-	public function __construct( $humans_only = false ) {
+	private $page_url;
+
+	/**
+	 * @param bool   $humans_only Limit days-based visit stats to human (and pre-feature) traffic.
+	 * @param string $page_url    Limit days-based visit stats to this page_url ('' = all pages).
+	 */
+	public function __construct( $humans_only = false, $page_url = '' ) {
 		$this->humans_only = (bool) $humans_only;
+		$this->page_url    = (string) $page_url;
 	}
 
 	/**
-	 * SQL fragment that limits ot_visits rows to humans; pre-feature rows count as human.
+	 * SQL fragment for the dashboard filters (humans only, single page) on ot_visits rows.
+	 * Pre-feature rows count as human.
 	 *
 	 * @param string $alias Table alias with dot, e.g. 'v.'.
 	 * @return string
 	 */
-	private function humans_clause( $alias = '' ) {
-		return $this->humans_only ? " AND {$alias}traffic_class IN ('human', '')" : '';
+	private function filter_clause( $alias = '' ) {
+		$sql = $this->humans_only ? " AND {$alias}traffic_class IN ('human', '')" : '';
+		if ( '' !== $this->page_url ) {
+			// esc_sql hides '%' from the outer prepare() via its placeholder escape.
+			$sql .= " AND {$alias}page_url = '" . esc_sql( $this->page_url ) . "'";
+		}
+		return $sql;
 	}
 
 	/**
-	 * SQL fragment that limits rows with a visit_id to human visits.
+	 * SQL fragment that limits rows with a visit_id to visits matching the dashboard filters.
 	 *
 	 * @return string
 	 */
-	private function humans_visits_clause() {
+	private function filter_visits_clause() {
 		global $wpdb;
 
-		if ( ! $this->humans_only ) {
+		$where = $this->filter_clause();
+		if ( '' === $where ) {
 			return '';
 		}
 
-		return " AND visit_id IN (SELECT id FROM {$wpdb->prefix}ot_visits WHERE traffic_class IN ('human', ''))";
+		return " AND visit_id IN (SELECT id FROM {$wpdb->prefix}ot_visits WHERE 1=1{$where})";
 	}
 
 	/**
@@ -199,7 +215,7 @@ class OT_Stats {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}",
+				"SELECT COUNT(*) FROM {$table} WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}",
 				$days
 			)
 		);
@@ -219,7 +235,7 @@ class OT_Stats {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(DISTINCT ip_hash) FROM {$table} WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}",
+				"SELECT COUNT(DISTINCT ip_hash) FROM {$table} WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}",
 				$days
 			)
 		);
@@ -252,7 +268,7 @@ class OT_Stats {
 					FROM {$heartbeats_table}
 					GROUP BY visit_id
 				) AS sub ON sub.visit_id = v.id
-				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause( 'v.' )}
+				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause( 'v.' )}
 				GROUP BY v.page_url
 				ORDER BY visit_count DESC
 				LIMIT %d",
@@ -286,7 +302,7 @@ class OT_Stats {
 			$wpdb->prepare(
 				"SELECT referrer, COUNT(*) AS ref_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				  AND referrer != ''
 				GROUP BY referrer
 				ORDER BY ref_count DESC
@@ -318,7 +334,7 @@ class OT_Stats {
 					SELECT v.id, COUNT(h.id) AS beat_count
 					FROM {$visits_table} v
 					LEFT JOIN {$heartbeats_table} h ON h.visit_id = v.id
-					WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause( 'v.' )}
+					WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause( 'v.' )}
 					GROUP BY v.id
 				) AS sub",
 				$days
@@ -333,7 +349,7 @@ class OT_Stats {
 	 * Get daily visit counts for charting.
 	 *
 	 * @param int $days Number of days to look back.
-	 * @return array Array of objects with visit_date and visit_count.
+	 * @return array Array of objects with visit_date and visit_count, one per UTC day (gaps filled with 0).
 	 */
 	public function get_visits_per_day( $days = 30 ) {
 		global $wpdb;
@@ -341,16 +357,34 @@ class OT_Stats {
 		$table = $wpdb->prefix . 'ot_visits';
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-		return $wpdb->get_results(
+		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT DATE(created_at) AS visit_date, COUNT(*) AS visit_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				GROUP BY visit_date
 				ORDER BY visit_date ASC",
 				$days
 			)
 		);
+
+		$counts = array();
+		foreach ( (array) $rows as $row ) {
+			$counts[ $row->visit_date ] = (int) $row->visit_count;
+		}
+
+		// Days without visits are missing from GROUP BY; without them the line hides dips.
+		$filled = array();
+		$now    = time();
+		for ( $i = $days; $i >= 0; $i-- ) {
+			$date     = gmdate( 'Y-m-d', $now - $i * DAY_IN_SECONDS );
+			$filled[] = (object) array(
+				'visit_date'  => $date,
+				'visit_count' => isset( $counts[ $date ] ) ? $counts[ $date ] : 0,
+			);
+		}
+
+		return $filled;
 	}
 
 	/**
@@ -580,7 +614,7 @@ class OT_Stats {
 			$wpdb->prepare(
 				"SELECT referrer_type, COUNT(*) AS visit_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				GROUP BY referrer_type
 				ORDER BY visit_count DESC",
 				$days
@@ -638,7 +672,7 @@ class OT_Stats {
 			$wpdb->prepare(
 				"SELECT country_code, COUNT(*) AS visit_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				GROUP BY country_code
 				ORDER BY visit_count DESC
 				LIMIT %d",
@@ -665,7 +699,7 @@ class OT_Stats {
 			$wpdb->prepare(
 				"SELECT utm_campaign, utm_source, utm_medium, COUNT(*) AS visit_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				  AND utm_campaign != ''
 				GROUP BY utm_campaign, utm_source, utm_medium
 				ORDER BY visit_count DESC
@@ -820,7 +854,7 @@ class OT_Stats {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$total = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$visits_table} WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}",
+				"SELECT COUNT(*) FROM {$visits_table} WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}",
 				$days
 			)
 		);
@@ -836,7 +870,7 @@ class OT_Stats {
 				"SELECT COUNT(DISTINCT v.id)
 				FROM {$visits_table} v
 				INNER JOIN {$heartbeats_table} h ON h.visit_id = v.id
-				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause( 'v.' )}",
+				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause( 'v.' )}",
 				$days
 			)
 		);
@@ -867,7 +901,7 @@ class OT_Stats {
 					COUNT(h.id) AS total_heartbeats
 				FROM {$visits_table} v
 				LEFT JOIN {$heartbeats_table} h ON h.visit_id = v.id
-				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause( 'v.' )}",
+				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause( 'v.' )}",
 				$days
 			)
 		);
@@ -911,7 +945,7 @@ class OT_Stats {
 				  AND v.visitor_id IN (
 					  SELECT DISTINCT visitor_id 
 					  FROM {$table} 
-					  WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+					  WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				  )
 				GROUP BY v.visitor_id",
 				$days
@@ -959,7 +993,7 @@ class OT_Stats {
 			$wpdb->prepare(
 				"SELECT user_agent, COUNT(*) AS visit_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				GROUP BY user_agent",
 				$days
 			)
@@ -1031,7 +1065,7 @@ class OT_Stats {
 			$wpdb->prepare(
 				"SELECT screen_resolution, COUNT(*) AS visit_count
 				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_clause()}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
 				  AND screen_resolution != ''
 				GROUP BY screen_resolution
 				ORDER BY visit_count DESC
@@ -1061,7 +1095,7 @@ class OT_Stats {
 				FROM {$events_table}
 				WHERE event_category = 'download'
 				  AND event_action = 'pdf'
-				  AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->humans_visits_clause()}
+				  AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_visits_clause()}
 				GROUP BY event_label
 				ORDER BY download_count DESC
 				LIMIT %d",

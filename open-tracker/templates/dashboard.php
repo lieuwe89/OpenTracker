@@ -15,6 +15,18 @@ $current_url = admin_url( 'admin.php?page=open-tracker' );
 if ( $data['humans_only'] ) {
 	$current_url = add_query_arg( 'humans', 1, $current_url );
 }
+if ( '' !== $data['page_url'] ) {
+	$current_url = add_query_arg( 'ot_page', rawurlencode( $data['page_url'] ), $current_url );
+}
+// Show a page_url as host + path, dropping scheme and query.
+$page_label = function ( $url ) {
+	$parsed = wp_parse_url( $url );
+	$path   = isset( $parsed['path'] ) ? $parsed['path'] : '/';
+	if ( isset( $parsed['host'] ) ) {
+		return $parsed['host'] . $path;
+	}
+	return isset( $parsed['path'] ) ? $parsed['path'] : $url;
+};
 $toggle_url = $data['humans_only']
 	? remove_query_arg( 'humans', add_query_arg( 'days', $data['days'], $current_url ) )
 	: add_query_arg( array( 'days' => $data['days'], 'humans' => 1 ), $current_url );
@@ -48,6 +60,16 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 			</a>
 		</div>
 	</div>
+
+	<?php if ( '' !== $data['page_url'] ) : ?>
+		<div class="notice notice-info inline ot-page-filter">
+			<p>
+				<?php esc_html_e( 'Showing only page:', 'open-tracker' ); ?>
+				<strong><?php echo esc_html( $page_label( $data['page_url'] ) ); ?></strong>
+				<a href="<?php echo esc_url( remove_query_arg( 'ot_page', add_query_arg( 'days', $data['days'], $current_url ) ) ); ?>"><?php esc_html_e( 'Show all pages', 'open-tracker' ); ?></a>
+			</p>
+		</div>
+	<?php endif; ?>
 
 	<?php if ( $data['ipinfo_token_missing'] ) : ?>
 		<div class="notice notice-warning inline">
@@ -126,6 +148,9 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 		<h2 class="ot-section-title">
 			<span class="dashicons dashicons-chart-line"></span>
 			<?php esc_html_e( 'Visits Over Time', 'open-tracker' ); ?>
+			<?php if ( '' !== $data['page_url'] ) : ?>
+				&mdash; <?php echo esc_html( $page_label( $data['page_url'] ) ); ?>
+			<?php endif; ?>
 		</h2>
 		<div class="ot-chart-container">
 			<canvas id="ot-visits-chart"></canvas>
@@ -244,15 +269,10 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 							<tr>
 								<td>
 									<span class="ot-rank"><?php echo esc_html( $i + 1 ); ?></span>
-									<?php
-									$parsed = wp_parse_url( $page->page_url );
-									if ( isset( $parsed['host'] ) ) {
-										$path = isset( $parsed['path'] ) ? $parsed['path'] : '/';
-										echo esc_html( $parsed['host'] . $path );
-									} else {
-										echo esc_html( isset( $parsed['path'] ) ? $parsed['path'] : $page->page_url );
-									}
-									?>
+									<a href="<?php echo esc_url( add_query_arg( array( 'days' => $data['days'], 'ot_page' => rawurlencode( $page->page_url ) ), $current_url ) ); ?>"
+									   title="<?php esc_attr_e( 'Show this page over time', 'open-tracker' ); ?>">
+										<?php echo esc_html( $page_label( $page->page_url ) ); ?>
+									</a>
 								</td>
 								<td class="ot-num"><?php echo esc_html( number_format( $page->visit_count ) ); ?></td>
 								<td class="ot-num"><?php echo esc_html( OT_Stats::format_duration( $page->avg_time ) ); ?></td>

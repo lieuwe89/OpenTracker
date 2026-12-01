@@ -73,7 +73,7 @@ class OT_Admin {
 		);
 
 		// Prepare chart data.
-		$stats         = new OT_Stats( self::humans_only() );
+		$stats         = new OT_Stats( self::humans_only(), self::page_filter() );
 		$days          = isset( $_GET['days'] ) ? absint( $_GET['days'] ) : 30;
 		$days          = in_array( $days, array( 7, 30, 90 ), true ) ? $days : 30;
 		$visits_data   = $stats->get_visits_per_day( $days );
@@ -104,7 +104,8 @@ class OT_Admin {
 		}
 
 		$humans_only = self::humans_only();
-		$stats       = new OT_Stats( $humans_only );
+		$page_url    = self::page_filter();
+		$stats       = new OT_Stats( $humans_only, $page_url );
 		$all_stats   = new OT_Stats();
 		$days        = isset( $_GET['days'] ) ? absint( $_GET['days'] ) : 30;
 		$days  = in_array( $days, array( 7, 30, 90 ), true ) ? $days : 30;
@@ -113,6 +114,7 @@ class OT_Admin {
 		$data = array(
 			'days'                 => $days,
 			'humans_only'          => $humans_only,
+			'page_url'             => $page_url,
 			'traffic_classes'      => $all_stats->get_traffic_classes( $days ),
 			'bot_networks'         => $all_stats->get_top_bot_networks( $days, 10 ),
 			'traffic_reasons'      => $all_stats->get_top_traffic_reasons( $days, 10 ),
@@ -149,5 +151,16 @@ class OT_Admin {
 	private static function humans_only() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view filter.
 		return isset( $_GET['humans'] ) && '1' === $_GET['humans'];
+	}
+
+	/**
+	 * Page the dashboard is drilled down to ('' = all pages).
+	 *
+	 * @return string Raw page_url; OT_Stats escapes it for SQL, the template for HTML.
+	 */
+	private static function page_filter() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only view filter, compared exactly.
+		$page = isset( $_GET['ot_page'] ) && is_string( $_GET['ot_page'] ) ? trim( wp_unslash( (string) $_GET['ot_page'] ) ) : '';
+		return substr( $page, 0, 2048 );
 	}
 }
