@@ -101,6 +101,20 @@ OpenTracker can also collect analytics from static or custom subdomains while ke
 
 The same snippet works on every HTTPS subdomain and explicitly approved external origin. OpenTracker records the full page URL, so dashboard entries remain separated by host and path. HTTP subdomains and lookalike domains are not trusted automatically.
 
+### Guarded static deployments
+
+`tools/opentracker_static_release.py` prevents a static deployment from removing or duplicating the tracker. It verifies every generated HTML file, uploads into a versioned `versies/` directory, and changes the live `dist` symlink only after validation succeeds. The five newest releases are retained.
+
+Typical server-side lifecycle:
+
+```bash
+/home/deploy/bin/opentracker-static-release prepare /srv/example release-id
+rsync -az --delete /absolute/path/to/dist/ deploy@example:/srv/example/versies/release-id/
+/home/deploy/bin/opentracker-static-release activate /srv/example release-id
+```
+
+Use `rollback /srv/example` to reactivate the previous valid release. Deployment wrappers should run `discard /srv/example release-id` from an exit trap so a failed upload cannot leave an unactivated candidate behind. For a one-time conversion of an existing direct `dist` directory, use `migrate /srv/example initial-release`; migration is refused unless every current HTML file already contains exactly one valid tracker tag.
+
 ## Database Tables
 
 The plugin creates four custom tables (prefixed with your WordPress table prefix):
