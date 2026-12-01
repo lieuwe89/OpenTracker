@@ -9,6 +9,7 @@ A privacy-first WordPress plugin for local analytics and uptime monitoring. All 
 - Measure time-on-page using a heartbeat mechanism (15-second intervals)
 - Record traffic sources via HTTP referrer
 - All IP addresses are anonymised before storage
+- Separates humans from bots and datacenter traffic (see below)
 
 ### ⏱ Uptime Monitor
 - Automatic health checks every 5 minutes via WP-Cron
@@ -65,10 +66,24 @@ OpenTracker is designed with privacy in mind:
 
 - **IP anonymisation**: The last octet (IPv4) or last 80 bits (IPv6) are zeroed before hashing. Raw IP addresses are never stored.
 - **First-party analytics cookies**: The tracker stores an `ot_visitor` identifier for up to 365 days and an `ot_session` identifier for the browser session. Both use `SameSite=Lax` and stay on the tracked site.
-- **No external requests**: All data stays in your database. The only external resource is Chart.js loaded from a CDN for the admin dashboard.
+- **External requests**: All data stays in your database. Chart.js is loaded from a CDN for the admin dashboard. If you set an IPinfo token, the visitor IP is sent to IPinfo Lite once per 30 days per address to look up its country and network; only the resulting labels are stored.
 - **Admin exclusion**: Logged-in administrators are not tracked.
 - **External tracking boundary**: HTTPS subdomains of the WordPress site are trusted automatically; unrelated static/custom sites must be approved explicitly in the plugin settings.
 - **Auto-cleanup**: Raw data older than 30 days is deleted after each monthly report.
+
+## Bot and Datacenter Traffic
+
+Every visit is labelled `human`, `datacenter` or `bot`:
+
+- **bot**: crawler or automation user agent (Googlebot, GPTBot, HeadlessChrome, …), `navigator.webdriver`, or no screen size.
+- **datacenter**: the visitor's network (ASN) belongs to a cloud or hosting provider (AWS, Google Cloud, DigitalOcean, Hetzner, …). VPN users can land here too, so they are not counted as bots.
+- **human**: everything else.
+
+The dashboard shows the split, the networks sending the most non-human traffic, and the reasons. **Only humans** filters every statistic on the page; it is off by default. Visits recorded before v1.3.0 are shown as unclassified and count as human.
+
+Datacenter detection needs a free [IPinfo Lite](https://ipinfo.io/signup) token under **OpenTracker → Settings**. Without it, only the user-agent and browser signals are used. IP address data is powered by [IPinfo](https://ipinfo.io).
+
+**Proxies:** OpenTracker trusts `CF-Connecting-IP` only from Cloudflare's published edge ranges, and `X-Forwarded-For` / `X-Real-IP` only from a private or loopback proxy (taking the rightmost untrusted `X-Forwarded-For` entry). A site behind another public load balancer will see that balancer's address.
 
 ## External Static Site Tracking
 

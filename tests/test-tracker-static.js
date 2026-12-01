@@ -105,4 +105,16 @@ if (body.referrer !== 'https://www.lieuwejongsma.nl/projects/') {
 	throw new Error(`Unexpected referrer: ${body.referrer}`);
 }
 
+if (body.webdriver !== false) {
+	throw new Error(`Expected webdriver false without navigator.webdriver, got ${body.webdriver}.`);
+}
+
+requests.length = 0;
+context.navigator = { webdriver: true };
+vm.runInNewContext(source, context);
+
+if (requests.length !== 1 || JSON.parse(requests[0].body).webdriver !== true) {
+	throw new Error('Expected webdriver true when navigator.webdriver is true.');
+}
+
 console.log('Static tracker tests passed.');

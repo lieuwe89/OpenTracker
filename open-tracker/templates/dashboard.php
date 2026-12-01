@@ -12,6 +12,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $current_url = admin_url( 'admin.php?page=open-tracker' );
+if ( $data['humans_only'] ) {
+	$current_url = add_query_arg( 'humans', 1, $current_url );
+}
+$toggle_url = $data['humans_only']
+	? remove_query_arg( 'humans', add_query_arg( 'days', $data['days'], $current_url ) )
+	: add_query_arg( array( 'days' => $data['days'], 'humans' => 1 ), $current_url );
+$tc       = $data['traffic_classes'];
+$tc_pct   = function ( $n ) use ( $tc ) {
+	return $tc['total'] > 0 ? round( ( $n / $tc['total'] ) * 100, 1 ) : 0;
+};
 ?>
 <div class="wrap ot-dashboard">
 	<div class="ot-header">
@@ -32,8 +42,21 @@ $current_url = admin_url( 'admin.php?page=open-tracker' );
 			   class="ot-filter-btn <?php echo 90 === $data['days'] ? 'active' : ''; ?>">
 				90d
 			</a>
+			<a href="<?php echo esc_url( $toggle_url ); ?>"
+			   class="ot-filter-btn <?php echo $data['humans_only'] ? 'active' : ''; ?>">
+				<?php esc_html_e( 'Only humans', 'open-tracker' ); ?>
+			</a>
 		</div>
 	</div>
+
+	<?php if ( $data['ipinfo_token_missing'] ) : ?>
+		<div class="notice notice-warning inline">
+			<p>
+				<?php esc_html_e( 'Datacenter detection is off: no IPinfo token is set.', 'open-tracker' ); ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=open-tracker-settings' ) ); ?>"><?php esc_html_e( 'Add a token', 'open-tracker' ); ?></a>
+			</p>
+		</div>
+	<?php endif; ?>
 
 	<!-- Stat Cards -->
 	<div class="ot-stat-cards">
@@ -107,6 +130,96 @@ $current_url = admin_url( 'admin.php?page=open-tracker' );
 		<div class="ot-chart-container">
 			<canvas id="ot-visits-chart"></canvas>
 		</div>
+	</div>
+
+	<!-- Humans vs. bots (always over all traffic) -->
+	<div class="ot-section">
+		<h2 class="ot-section-title">
+			<span class="dashicons dashicons-shield"></span>
+			<?php esc_html_e( 'Humans vs. bots', 'open-tracker' ); ?>
+		</h2>
+		<?php if ( $tc['total'] > 0 ) : ?>
+			<div class="ot-stat-cards">
+				<?php
+				$ot_classes = array(
+					'human'        => __( 'Humans', 'open-tracker' ),
+					'datacenter'   => __( 'Datacenter', 'open-tracker' ),
+					'bot'          => __( 'Bots', 'open-tracker' ),
+					'unclassified' => __( 'Unclassified (before v1.3)', 'open-tracker' ),
+				);
+				foreach ( $ot_classes as $ot_key => $ot_label ) :
+					?>
+					<div class="ot-card">
+						<div class="ot-card-content">
+							<div class="ot-card-value"><?php echo esc_html( number_format( $tc[ $ot_key ] ) ); ?> <small>(<?php echo esc_html( $tc_pct( $tc[ $ot_key ] ) ); ?>%)</small></div>
+							<div class="ot-card-label"><?php echo esc_html( $ot_label ); ?></div>
+						</div>
+					</div>
+				<?php endforeach; ?>
+				<div class="ot-card">
+					<div class="ot-card-content">
+						<div class="ot-card-value"><?php echo esc_html( number_format( $data['suspicious_sessions'] ) ); ?></div>
+						<div class="ot-card-label"><?php esc_html_e( 'Suspicious human sessions', 'open-tracker' ); ?></div>
+					</div>
+				</div>
+			</div>
+
+			<div class="ot-grid-2">
+				<div>
+					<h3><?php esc_html_e( 'Top non-human networks', 'open-tracker' ); ?></h3>
+					<?php if ( ! empty( $data['bot_networks'] ) ) : ?>
+						<table class="ot-table">
+							<thead>
+								<tr>
+									<th><?php esc_html_e( 'Network', 'open-tracker' ); ?></th>
+									<th><?php esc_html_e( 'Visits', 'open-tracker' ); ?></th>
+								</tr>
+							</thead>
+							<tbody>
+								<?php foreach ( $data['bot_networks'] as $i => $net ) : ?>
+									<tr>
+										<td>
+											<span class="ot-rank"><?php echo esc_html( $i + 1 ); ?></span>
+											<?php echo esc_html( '' !== $net->as_name ? $net->as_name : $net->asn ); ?>
+											<small><?php echo esc_html( $net->asn ); ?></small>
+										</td>
+										<td class="ot-num"><?php echo esc_html( number_format( $net->visit_count ) ); ?></td>
+									</tr>
+								<?php endforeach; ?>
+							</tbody>
+						</table>
+					<?php else : ?>
+						<p class="ot-empty"><?php esc_html_e( 'No datacenter or bot networks recorded yet.', 'open-tracker' ); ?></p>
+					<?php endif; ?>
+				</div>
+				<div>
+					<h3><?php esc_html_e( 'Top reasons', 'open-tracker' ); ?></h3>
+					<?php if ( ! empty( $data['traffic_reasons'] ) ) : ?>
+						<table class="ot-table">
+							<thead>
+								<tr>
+									<th><?php esc_html_e( 'Reason', 'open-tracker' ); ?></th>
+									<th><?php esc_html_e( 'Visits', 'open-tracker' ); ?></th>
+								</tr>
+							</thead>
+							<tbody>
+								<?php foreach ( $data['traffic_reasons'] as $i => $reason ) : ?>
+									<tr>
+										<td><span class="ot-rank"><?php echo esc_html( $i + 1 ); ?></span><code><?php echo esc_html( $reason->traffic_reason ); ?></code></td>
+										<td class="ot-num"><?php echo esc_html( number_format( $reason->visit_count ) ); ?></td>
+									</tr>
+								<?php endforeach; ?>
+							</tbody>
+						</table>
+					<?php else : ?>
+						<p class="ot-empty"><?php esc_html_e( 'No reasons recorded yet.', 'open-tracker' ); ?></p>
+					<?php endif; ?>
+				</div>
+			</div>
+		<?php else : ?>
+			<p class="ot-empty"><?php esc_html_e( 'No visits in this period.', 'open-tracker' ); ?></p>
+		<?php endif; ?>
+		<p class="description"><a href="https://ipinfo.io" target="_blank" rel="noopener noreferrer">IP address data is powered by IPinfo</a></p>
 	</div>
 
 	<!-- Two-column layout: Top Pages & Top Referrers -->

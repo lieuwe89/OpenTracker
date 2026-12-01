@@ -18,7 +18,7 @@ class OT_Database {
 	 *
 	 * Bump this when changing table definitions so dbDelta() re-runs.
 	 */
-	const SCHEMA_VERSION = '1.2.0';
+	const SCHEMA_VERSION = '1.3.0';
 
 	/**
 	 * Create or update all custom tables.
@@ -42,12 +42,16 @@ class OT_Database {
 			utm_campaign VARCHAR(100) NOT NULL DEFAULT '',
 			utm_term VARCHAR(100) NOT NULL DEFAULT '',
 			utm_content VARCHAR(100) NOT NULL DEFAULT '',
-			country_code VARCHAR(2) NOT NULL DEFAULT '',
+			country_code VARCHAR(7) NOT NULL DEFAULT '',
 			visitor_id VARCHAR(36) NOT NULL DEFAULT '',
 			session_id VARCHAR(36) NOT NULL DEFAULT '',
 			screen_resolution VARCHAR(20) NOT NULL DEFAULT '',
 			ip_hash VARCHAR(64) NOT NULL DEFAULT '',
 			user_agent VARCHAR(512) NOT NULL DEFAULT '',
+			traffic_class VARCHAR(12) NOT NULL DEFAULT '',
+			traffic_reason VARCHAR(50) NOT NULL DEFAULT '',
+			asn VARCHAR(12) NOT NULL DEFAULT '',
+			as_name VARCHAR(100) NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL DEFAULT '0000-00-00 00:00:00',
 			PRIMARY KEY  (id),
 			KEY idx_created_at (created_at),
@@ -57,7 +61,8 @@ class OT_Database {
 			KEY idx_utm_campaign (utm_campaign),
 			KEY idx_country_code (country_code),
 			KEY idx_visitor_id (visitor_id),
-			KEY idx_session_id (session_id)
+			KEY idx_session_id (session_id),
+			KEY idx_traffic_class (traffic_class)
 		) {$charset_collate};";
 
 		// --- ot_heartbeats ---

@@ -48,6 +48,16 @@ class OT_Settings {
 				'default'           => array(),
 			)
 		);
+
+		register_setting(
+			'ot_settings',
+			'ot_ipinfo_token',
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_text_field',
+				'default'           => '',
+			)
+		);
 	}
 
 	/**
@@ -90,6 +100,27 @@ class OT_Settings {
 							><?php echo esc_textarea( self::format_origins_for_textarea() ); ?></textarea>
 							<p class="description">
 								<?php esc_html_e( 'HTTPS subdomains of this WordPress site are allowed automatically. Enter any additional external origin on its own line, for example https://analytics.example.com.', 'open-tracker' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">
+							<label for="ot-ipinfo-token"><?php esc_html_e( 'IPinfo token', 'open-tracker' ); ?></label>
+						</th>
+						<td>
+							<input
+								type="password"
+								id="ot-ipinfo-token"
+								name="ot_ipinfo_token"
+								value="<?php echo esc_attr( get_option( 'ot_ipinfo_token', '' ) ); ?>"
+								class="regular-text code"
+								autocomplete="off"
+							>
+							<p class="description">
+								<?php esc_html_e( 'Free IPinfo Lite token for country and network lookups. Without it, datacenter detection is off.', 'open-tracker' ); ?>
+								<a href="https://ipinfo.io/signup" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Get a token', 'open-tracker' ); ?></a>
+								<br>
+								<a href="https://ipinfo.io" target="_blank" rel="noopener noreferrer">IP address data is powered by IPinfo</a>
 							</p>
 						</td>
 					</tr>

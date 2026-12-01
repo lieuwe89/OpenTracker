@@ -3,7 +3,7 @@
  * Plugin Name: OpenTracker
  * Plugin URI:  https://github.com/lieuwe89/OpenTracker
  * Description: Local analytics & uptime monitor. Tracks visits, page views, user retention, and website uptime — all data stored locally.
- * Version:     1.2.1
+ * Version:     1.3.0
  * Author:      Lieuwe Jongsma
  * License:     GPL-2.0-or-later
  * Text Domain: open-tracker
@@ -16,13 +16,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // --- Constants ---
-define( 'OT_VERSION', '1.2.1' );
+define( 'OT_VERSION', '1.3.0' );
 define( 'OT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
 // --- Load classes ---
 require_once OT_PLUGIN_DIR . 'includes/class-ot-database.php';
 require_once OT_PLUGIN_DIR . 'includes/class-ot-external-tracking.php';
+require_once OT_PLUGIN_DIR . 'includes/class-ot-traffic.php';
 require_once OT_PLUGIN_DIR . 'includes/class-ot-rest-api.php';
 require_once OT_PLUGIN_DIR . 'includes/class-ot-tracker.php';
 require_once OT_PLUGIN_DIR . 'includes/class-ot-stats.php';

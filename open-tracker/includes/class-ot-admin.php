@@ -73,7 +73,7 @@ class OT_Admin {
 		);
 
 		// Prepare chart data.
-		$stats         = new OT_Stats();
+		$stats         = new OT_Stats( self::humans_only() );
 		$days          = isset( $_GET['days'] ) ? absint( $_GET['days'] ) : 30;
 		$days          = in_array( $days, array( 7, 30, 90 ), true ) ? $days : 30;
 		$visits_data   = $stats->get_visits_per_day( $days );
@@ -103,13 +103,21 @@ class OT_Admin {
 			return;
 		}
 
-		$stats = new OT_Stats();
-		$days  = isset( $_GET['days'] ) ? absint( $_GET['days'] ) : 30;
+		$humans_only = self::humans_only();
+		$stats       = new OT_Stats( $humans_only );
+		$all_stats   = new OT_Stats();
+		$days        = isset( $_GET['days'] ) ? absint( $_GET['days'] ) : 30;
 		$days  = in_array( $days, array( 7, 30, 90 ), true ) ? $days : 30;
 
 		// Gather all data for the template.
 		$data = array(
 			'days'                 => $days,
+			'humans_only'          => $humans_only,
+			'traffic_classes'      => $all_stats->get_traffic_classes( $days ),
+			'bot_networks'         => $all_stats->get_top_bot_networks( $days, 10 ),
+			'traffic_reasons'      => $all_stats->get_top_traffic_reasons( $days, 10 ),
+			'suspicious_sessions'  => $all_stats->get_suspicious_sessions( $days ),
+			'ipinfo_token_missing' => '' === trim( (string) get_option( 'ot_ipinfo_token', '' ) ),
 			'total_visits'         => $stats->get_total_visits( $days ),
 			'unique_visitors'      => $stats->get_unique_visitors( $days ),
 			'avg_retention'        => $stats->get_avg_retention( $days ),
@@ -131,5 +139,15 @@ class OT_Admin {
 		);
 
 		include OT_PLUGIN_DIR . 'templates/dashboard.php';
+	}
+
+	/**
+	 * Whether the dashboard's "only humans" toggle is on.
+	 *
+	 * @return bool
+	 */
+	private static function humans_only() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view filter.
+		return isset( $_GET['humans'] ) && '1' === $_GET['humans'];
 	}
 }

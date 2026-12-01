@@ -161,7 +161,8 @@
 				referrer: data.referrer,
 				visitor_id: visitorId,
 				session_id: sessionId,
-				screen_resolution: screenResolution
+				screen_resolution: screenResolution,
+				webdriver: typeof navigator !== 'undefined' && navigator.webdriver === true
 			},
 			function ( response ) {
 				if ( response && response.visit_id ) {

@@ -62,6 +62,11 @@ class OT_REST_API {
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
 					),
+					'webdriver' => array(
+						'required'          => false,
+						'default'           => false,
+						'sanitize_callback' => 'rest_sanitize_boolean',
+					),
 				),
 			)
 		);
@@ -299,8 +304,14 @@ class OT_REST_API {
 		// Categorize referrer.
 		$referrer_type = $this->categorize_referrer( $referrer, home_url() );
 
-		// Geolocate country code.
-		$country_code = $this->geolocate_ip( $ip );
+		$network = OT_Traffic::lookup_network( $ip );
+		$traffic = OT_Traffic::classify(
+			$user_agent,
+			(bool) $request->get_param( 'webdriver' ),
+			(string) $screen_resolution,
+			$network['asn'],
+			$network['as_name']
+		);
 
 		$table = $wpdb->prefix . 'ot_visits';
 
@@ -316,15 +327,19 @@ class OT_REST_API {
 				'utm_campaign'      => $utm_data['utm_campaign'],
 				'utm_term'          => $utm_data['utm_term'],
 				'utm_content'       => $utm_data['utm_content'],
-				'country_code'      => $country_code,
+				'country_code'      => $network['country_code'],
 				'visitor_id'        => mb_substr( $visitor_id, 0, 36 ),
 				'session_id'        => mb_substr( $session_id, 0, 36 ),
 				'screen_resolution' => mb_substr( $screen_resolution, 0, 20 ),
 				'ip_hash'           => $ip_hash,
 				'user_agent'        => $user_agent,
+				'traffic_class'     => $traffic['class'],
+				'traffic_reason'    => $traffic['reason'],
+				'asn'               => $network['asn'],
+				'as_name'           => $network['as_name'],
 				'created_at'        => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 
 		$visit_id = $wpdb->insert_id;
@@ -444,53 +459,6 @@ class OT_REST_API {
 	}
 
 	/**
-	 * Geolocate an IP address to country code.
-	 *
-	 * @param string $ip Client IP.
-	 * @return string 2-letter country code or 'Unknown'.
-	 */
-	private function geolocate_ip( $ip ) {
-		// 1. Check common server headers first (fast & reliable behind CDNs).
-		if ( ! empty( $_SERVER['HTTP_CF_IPCOUNTRY'] ) ) {
-			return strtoupper( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_IPCOUNTRY'] ) ) );
-		}
-		if ( ! empty( $_SERVER['HTTP_X_SUCURI_COUNTRY'] ) ) {
-			return strtoupper( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_SUCURI_COUNTRY'] ) ) );
-		}
-
-		// Ignore local/private IPs.
-		if ( ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
-			return 'Local';
-		}
-
-		$transient_key = 'ot_geo_' . md5( $ip );
-		$cached        = get_transient( $transient_key );
-		if ( false !== $cached ) {
-			return $cached;
-		}
-
-		// Call free API with a low timeout (1.0s) so it doesn't block the request if the API is slow.
-		$response = wp_remote_get( 'https://ipapi.co/' . rawurlencode( $ip ) . '/country/', array(
-			'timeout' => 1,
-		) );
-
-		if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) !== 200 ) {
-			// Fallback cache to avoid hammering the service if it's down.
-			set_transient( $transient_key, 'Unknown', 12 * HOUR_IN_SECONDS );
-			return 'Unknown';
-		}
-
-		$country = strtoupper( trim( wp_remote_retrieve_body( $response ) ) );
-		if ( 2 === strlen( $country ) ) {
-			set_transient( $transient_key, $country, 30 * DAY_IN_SECONDS );
-			return $country;
-		}
-
-		set_transient( $transient_key, 'Unknown', 12 * HOUR_IN_SECONDS );
-		return 'Unknown';
-	}
-
-	/**
 	 * Handle a heartbeat ping.
 	 *
 	 * @param WP_REST_Request $request The request object.
@@ -542,26 +510,8 @@ class OT_REST_API {
 	 * @return string
 	 */
 	private function get_client_ip() {
-		$headers = array(
-			'HTTP_CF_CONNECTING_IP', // Cloudflare
-			'HTTP_X_FORWARDED_FOR',
-			'HTTP_X_REAL_IP',
-			'REMOTE_ADDR',
-		);
-
-		foreach ( $headers as $header ) {
-			if ( ! empty( $_SERVER[ $header ] ) ) {
-				// X-Forwarded-For can contain multiple IPs; take the first.
-				$ip = explode( ',', sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) ) );
-				$ip = trim( $ip[0] );
-
-				if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-					return $ip;
-				}
-			}
-		}
-
-		return '0.0.0.0';
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- every value is validated with FILTER_VALIDATE_IP.
+		return OT_Traffic::resolve_client_ip( $_SERVER );
 	}
 
 	/**

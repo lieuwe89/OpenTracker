@@ -177,6 +177,7 @@ class OT_Test_REST_Request {
 require_once dirname( __DIR__ ) . '/open-tracker/includes/class-ot-database.php';
 require_once dirname( __DIR__ ) . '/open-tracker/includes/class-ot-external-tracking.php';
 require_once dirname( __DIR__ ) . '/open-tracker/includes/class-ot-settings.php';
+require_once dirname( __DIR__ ) . '/open-tracker/includes/class-ot-traffic.php';
 require_once dirname( __DIR__ ) . '/open-tracker/includes/class-ot-rest-api.php';
 
 function ot_assert_same( $expected, $actual, $message ) {
