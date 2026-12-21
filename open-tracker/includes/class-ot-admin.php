@@ -78,19 +78,25 @@ class OT_Admin {
 		$days          = in_array( $days, array( 7, 30, 90 ), true ) ? $days : 30;
 		$visits_data   = $stats->get_visits_per_day( $days );
 
-		$labels = array();
-		$values = array();
+		$labels   = array();
+		$values   = array();
+		$visitors = array();
+		$times    = array();
 		foreach ( $visits_data as $row ) {
-			$labels[] = $row->visit_date;
-			$values[] = (int) $row->visit_count;
+			$labels[]   = $row->visit_date;
+			$values[]   = $row->visit_count;
+			$visitors[] = $row->visitor_count;
+			$times[]    = $row->avg_time;
 		}
 
 		wp_localize_script(
 			'ot-admin-js',
 			'otAdminData',
 			array(
-				'chartLabels' => $labels,
-				'chartValues' => $values,
+				'chartLabels'   => $labels,
+				'chartValues'   => $values,
+				'chartVisitors' => $visitors,
+				'chartTimes'    => $times,
 			)
 		);
 	}
@@ -118,6 +124,7 @@ class OT_Admin {
 			'traffic_classes'      => $all_stats->get_traffic_classes( $days ),
 			'bot_networks'         => $all_stats->get_top_bot_networks( $days, 10 ),
 			'traffic_reasons'      => $all_stats->get_top_traffic_reasons( $days, 10 ),
+			'countries_by_class'   => $all_stats->get_countries_by_class( $days, 10 ),
 			'suspicious_sessions'  => $all_stats->get_suspicious_sessions( $days ),
 			'ipinfo_token_missing' => '' === trim( (string) get_option( 'ot_ipinfo_token', '' ) ),
 			'total_visits'         => $stats->get_total_visits( $days ),
@@ -126,6 +133,7 @@ class OT_Admin {
 			'avg_retention_fmt'    => OT_Stats::format_duration( $stats->get_avg_retention( $days ) ),
 			'uptime_pct'           => $stats->get_uptime_percentage( 7 ),
 			'top_pages'            => $stats->get_top_pages( $days ),
+			'search_landings'      => $stats->get_search_landing_pages( $days, 10 ),
 			'top_referrers'        => $stats->get_top_referrers( $days ),
 			'top_channels'         => $stats->get_top_channels( $days ),
 			'top_countries'        => $stats->get_top_countries( $days, 10 ),

@@ -30,6 +30,14 @@ $page_label = function ( $url ) {
 $toggle_url = $data['humans_only']
 	? remove_query_arg( 'humans', add_query_arg( 'days', $data['days'], $current_url ) )
 	: add_query_arg( array( 'days' => $data['days'], 'humans' => 1 ), $current_url );
+// null = no checks ran, which is not the same as 100% up.
+if ( null === $data['uptime_pct'] ) {
+	$uptime_card = array( '#f1f5f9', '#64748b', 'minus', '—' );
+} elseif ( $data['uptime_pct'] >= 99 ) {
+	$uptime_card = array( '#dcfce7', '#16a34a', 'yes-alt', $data['uptime_pct'] . '%' );
+} else {
+	$uptime_card = array( '#fef2f2', '#dc2626', 'warning', $data['uptime_pct'] . '%' );
+}
 $tc       = $data['traffic_classes'];
 $tc_pct   = function ( $n ) use ( $tc ) {
 	return $tc['total'] > 0 ? round( ( $n / $tc['total'] ) * 100, 1 ) : 0;
@@ -113,11 +121,11 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 		</div>
 
 		<div class="ot-card">
-			<div class="ot-card-icon" style="background: <?php echo $data['uptime_pct'] >= 99 ? '#dcfce7' : '#fef2f2'; ?>; color: <?php echo $data['uptime_pct'] >= 99 ? '#16a34a' : '#dc2626'; ?>;">
-				<span class="dashicons dashicons-<?php echo $data['uptime_pct'] >= 99 ? 'yes-alt' : 'warning'; ?>"></span>
+			<div class="ot-card-icon" style="background: <?php echo esc_attr( $uptime_card[0] ); ?>; color: <?php echo esc_attr( $uptime_card[1] ); ?>;">
+				<span class="dashicons dashicons-<?php echo esc_attr( $uptime_card[2] ); ?>"></span>
 			</div>
 			<div class="ot-card-content">
-				<div class="ot-card-value"><?php echo esc_html( $data['uptime_pct'] ); ?>%</div>
+				<div class="ot-card-value"><?php echo esc_html( $uptime_card[3] ); ?></div>
 				<div class="ot-card-label"><?php esc_html_e( 'Uptime (7d)', 'open-tracker' ); ?></div>
 			</div>
 		</div>
@@ -155,6 +163,11 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 		<div class="ot-chart-container">
 			<canvas id="ot-visits-chart"></canvas>
 		</div>
+		<h3><?php esc_html_e( 'Average time on page', 'open-tracker' ); ?></h3>
+		<div class="ot-chart-container ot-chart-small">
+			<canvas id="ot-time-chart"></canvas>
+		</div>
+		<p class="description"><?php esc_html_e( 'Measured in steps of 15 seconds while the page is in view. Bots mostly count as 0 seconds; use “Only humans” for a fair average. Click a page under Top Pages to see these charts for that page.', 'open-tracker' ); ?></p>
 	</div>
 
 	<!-- Humans vs. bots (always over all traffic) -->
@@ -241,6 +254,46 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 					<?php endif; ?>
 				</div>
 			</div>
+
+			<div class="ot-grid-2">
+				<?php
+				$ot_country_groups = array(
+					'human'   => __( 'Where humans come from', 'open-tracker' ),
+					'machine' => __( 'Where machines come from (datacenter + bots)', 'open-tracker' ),
+				);
+				foreach ( $ot_country_groups as $ot_key => $ot_label ) :
+					?>
+					<div>
+						<h3><?php echo esc_html( $ot_label ); ?></h3>
+						<?php if ( ! empty( $data['countries_by_class'][ $ot_key ] ) ) : ?>
+							<table class="ot-table">
+								<thead>
+									<tr>
+										<th><?php esc_html_e( 'Country', 'open-tracker' ); ?></th>
+										<th class="ot-num"><?php esc_html_e( 'Visits', 'open-tracker' ); ?></th>
+										<th class="ot-num"><?php esc_html_e( 'Share', 'open-tracker' ); ?></th>
+									</tr>
+								</thead>
+								<tbody>
+									<?php foreach ( $data['countries_by_class'][ $ot_key ] as $i => $country ) : ?>
+										<tr>
+											<td>
+												<span class="ot-rank"><?php echo esc_html( $i + 1 ); ?></span>
+												<span class="ot-flag"><?php echo esc_html( OT_Stats::get_country_flag( $country['country_code'] ) ); ?></span>
+												<?php echo esc_html( OT_Stats::get_country_name( $country['country_code'] ) ); ?>
+											</td>
+											<td class="ot-num"><?php echo esc_html( number_format( $country['count'] ) ); ?></td>
+											<td class="ot-num"><?php echo esc_html( $country['pct'] ); ?>%</td>
+										</tr>
+									<?php endforeach; ?>
+								</tbody>
+							</table>
+						<?php else : ?>
+							<p class="ot-empty"><?php esc_html_e( 'No country data recorded yet.', 'open-tracker' ); ?></p>
+						<?php endif; ?>
+					</div>
+				<?php endforeach; ?>
+			</div>
 		<?php else : ?>
 			<p class="ot-empty"><?php esc_html_e( 'No visits in this period.', 'open-tracker' ); ?></p>
 		<?php endif; ?>
@@ -318,6 +371,43 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 				<p class="ot-empty"><?php esc_html_e( 'No referrer data yet.', 'open-tracker' ); ?></p>
 			<?php endif; ?>
 		</div>
+	</div>
+
+	<!-- Search landing pages -->
+	<div class="ot-section">
+		<h2 class="ot-section-title">
+			<span class="dashicons dashicons-search"></span>
+			<?php esc_html_e( 'Landing pages from search engines', 'open-tracker' ); ?>
+		</h2>
+		<?php if ( ! empty( $data['search_landings'] ) ) : ?>
+			<table class="ot-table">
+				<thead>
+					<tr>
+						<th><?php esc_html_e( 'Page', 'open-tracker' ); ?></th>
+						<th class="ot-num"><?php esc_html_e( 'Visits', 'open-tracker' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $data['search_landings'] as $i => $page ) : ?>
+						<tr>
+							<td>
+								<span class="ot-rank"><?php echo esc_html( $i + 1 ); ?></span>
+								<a href="<?php echo esc_url( add_query_arg( array( 'days' => $data['days'], 'ot_page' => rawurlencode( $page->page_url ) ), $current_url ) ); ?>">
+									<?php echo esc_html( $page_label( $page->page_url ) ); ?>
+								</a>
+							</td>
+							<td class="ot-num"><?php echo esc_html( number_format( $page->visit_count ) ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php else : ?>
+			<p class="ot-empty"><?php esc_html_e( 'No visits from search engines in this period.', 'open-tracker' ); ?></p>
+		<?php endif; ?>
+		<p class="description">
+			<?php esc_html_e( 'Search engines do not pass on the search terms themselves. For Google you can find those in', 'open-tracker' ); ?>
+			<a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer">Google Search Console</a>.
+		</p>
 	</div>
 
 	<!-- Two-column layout: Traffic Sources (Channels & Countries) & UTM Campaigns -->
@@ -421,6 +511,10 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 			<?php else : ?>
 				<p class="ot-empty"><?php esc_html_e( 'No campaign data recorded yet.', 'open-tracker' ); ?></p>
 			<?php endif; ?>
+			<p class="description">
+				<?php esc_html_e( 'Campaigns appear here when you add UTM labels to a link you share, for example in a newsletter or on LinkedIn:', 'open-tracker' ); ?>
+				<br><code style="word-break: break-all;"><?php echo esc_html( home_url( '/?utm_source=linkedin&utm_medium=social&utm_campaign=my-article' ) ); ?></code>
+			</p>
 		</div>
 	</div>
 
@@ -588,7 +682,7 @@ $tc_pct   = function ( $n ) use ( $tc ) {
 				<?php endforeach; ?>
 			</div>
 		<?php else : ?>
-			<p class="ot-empty"><?php esc_html_e( 'No uptime checks recorded yet.', 'open-tracker' ); ?></p>
+			<p class="ot-empty"><?php esc_html_e( 'No uptime checks in the last 24 hours, so downtime is unknown. Checks run every 5 minutes via WP-Cron.', 'open-tracker' ); ?></p>
 		<?php endif; ?>
 
 		<?php if ( ! empty( $data['recent_downtime'] ) ) : ?>

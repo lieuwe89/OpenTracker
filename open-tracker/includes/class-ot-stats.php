@@ -346,31 +346,37 @@ class OT_Stats {
 	}
 
 	/**
-	 * Get daily visit counts for charting.
+	 * Get daily visits, unique visitors and average time on page for charting.
 	 *
 	 * @param int $days Number of days to look back.
-	 * @return array Array of objects with visit_date and visit_count, one per UTC day (gaps filled with 0).
+	 * @return array Objects with visit_date, visit_count, visitor_count and avg_time (seconds,
+	 *               null without visits), one per UTC day (gaps filled).
 	 */
 	public function get_visits_per_day( $days = 30 ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'ot_visits';
+		$visits_table     = $wpdb->prefix . 'ot_visits';
+		$heartbeats_table = $wpdb->prefix . 'ot_heartbeats';
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT DATE(created_at) AS visit_date, COUNT(*) AS visit_count
-				FROM {$table}
-				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
+				"SELECT DATE(v.created_at) AS visit_date,
+					COUNT(DISTINCT v.id) AS visit_count,
+					COUNT(DISTINCT v.ip_hash) AS visitor_count,
+					COUNT(h.id) AS beat_count
+				FROM {$visits_table} v
+				LEFT JOIN {$heartbeats_table} h ON h.visit_id = v.id
+				WHERE v.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause( 'v.' )}
 				GROUP BY visit_date
 				ORDER BY visit_date ASC",
 				$days
 			)
 		);
 
-		$counts = array();
+		$by_date = array();
 		foreach ( (array) $rows as $row ) {
-			$counts[ $row->visit_date ] = (int) $row->visit_count;
+			$by_date[ $row->visit_date ] = $row;
 		}
 
 		// Days without visits are missing from GROUP BY; without them the line hides dips.
@@ -378,9 +384,13 @@ class OT_Stats {
 		$now    = time();
 		for ( $i = $days; $i >= 0; $i-- ) {
 			$date     = gmdate( 'Y-m-d', $now - $i * DAY_IN_SECONDS );
+			$row      = isset( $by_date[ $date ] ) ? $by_date[ $date ] : null;
 			$filled[] = (object) array(
-				'visit_date'  => $date,
-				'visit_count' => isset( $counts[ $date ] ) ? $counts[ $date ] : 0,
+				'visit_date'    => $date,
+				'visit_count'   => $row ? (int) $row->visit_count : 0,
+				'visitor_count' => $row ? (int) $row->visitor_count : 0,
+				// Each heartbeat = 15 seconds of engagement.
+				'avg_time'      => $row ? (int) round( $row->beat_count * 15 / $row->visit_count ) : null,
 			);
 		}
 
@@ -388,10 +398,89 @@ class OT_Stats {
 	}
 
 	/**
+	 * Pages where visitors from search engines land. Search engines strip the
+	 * query from the referrer, so this is the closest signal to a search term.
+	 *
+	 * @param int $days  Number of days to look back.
+	 * @param int $limit Max results.
+	 * @return array Objects with page_url, visit_count.
+	 */
+	public function get_search_landing_pages( $days = 30, $limit = 10 ) {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'ot_visits';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT page_url, COUNT(*) AS visit_count
+				FROM {$table}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY){$this->filter_clause()}
+				  AND referrer_type = 'search'
+				GROUP BY page_url
+				ORDER BY visit_count DESC
+				LIMIT %d",
+				$days,
+				$limit
+			)
+		);
+	}
+
+	/**
+	 * Top countries for humans and for machines (datacenter + bot) separately.
+	 * Ignores the dashboard filters; pre-feature rows are in neither group.
+	 *
+	 * @param int $days  Number of days to look back.
+	 * @param int $limit Max countries per group.
+	 * @return array { human, machine }, each a list of { country_code, count, pct }.
+	 */
+	public function get_countries_by_class( $days = 30, $limit = 10 ) {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'ot_visits';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT country_code,
+					SUM(traffic_class = 'human') AS human,
+					SUM(traffic_class IN ('datacenter', 'bot')) AS machine
+				FROM {$table}
+				WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY)
+				  AND traffic_class != ''
+				GROUP BY country_code",
+				$days
+			)
+		);
+
+		$result = array();
+		foreach ( array( 'human', 'machine' ) as $group ) {
+			$counts = array();
+			foreach ( (array) $rows as $row ) {
+				if ( (int) $row->$group > 0 ) {
+					$counts[ $row->country_code ] = (int) $row->$group;
+				}
+			}
+			arsort( $counts );
+			$total            = array_sum( $counts );
+			$result[ $group ] = array();
+			foreach ( array_slice( $counts, 0, $limit, true ) as $code => $count ) {
+				$result[ $group ][] = array(
+					'country_code' => (string) $code,
+					'count'        => $count,
+					'pct'          => round( $count / $total * 100, 1 ),
+				);
+			}
+		}
+
+		return $result;
+	}
+
+	/**
 	 * Get uptime percentage.
 	 *
 	 * @param int $days Number of days to look back.
-	 * @return float Percentage (0–100).
+	 * @return float|null Percentage (0–100), or null when nothing was measured.
 	 */
 	public function get_uptime_percentage( $days = 7 ) {
 		global $wpdb;
@@ -407,7 +496,7 @@ class OT_Stats {
 		);
 
 		if ( 0 === $total ) {
-			return 100.0;
+			return null;
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
@@ -547,7 +636,7 @@ class OT_Stats {
 	 *
 	 * @param string $start Start datetime (UTC, MySQL format).
 	 * @param string $end   End datetime (UTC, MySQL format).
-	 * @return float Percentage (0–100).
+	 * @return float|null Percentage (0–100), or null when nothing was measured.
 	 */
 	public function get_uptime_percentage_range( $start, $end ) {
 		global $wpdb;
@@ -564,7 +653,7 @@ class OT_Stats {
 		);
 
 		if ( 0 === $total ) {
-			return 100.0;
+			return null;
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery

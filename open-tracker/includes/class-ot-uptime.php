@@ -23,6 +23,8 @@ class OT_Uptime {
 	 */
 	public function __construct() {
 		add_action( self::CRON_HOOK, array( $this, 'run_check' ) );
+		// Activation alone is not enough: a lost cron event would never come back.
+		add_action( 'init', array( __CLASS__, 'schedule' ) );
 	}
 
 	/**
@@ -45,7 +47,7 @@ class OT_Uptime {
 	/**
 	 * Schedule the uptime check event.
 	 *
-	 * Called on plugin activation.
+	 * Called on plugin activation and on every init, so a lost event is restored.
 	 */
 	public static function schedule() {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {

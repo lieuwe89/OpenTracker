@@ -234,7 +234,7 @@ class OT_Reports {
 					</td>
 					<td style="padding: 16px; background: #f1f5f9; border-radius: 8px; text-align: center; width: 25%;">
 						<div style="font-size: 24px; font-weight: 700; color: #1e293b;">
-							<?php echo esc_html( $data['uptime_pct'] ); ?>%
+							<?php echo esc_html( null === $data['uptime_pct'] ? '—' : $data['uptime_pct'] . '%' ); ?>
 						</div>
 						<div style="font-size: 12px; color: #64748b; margin-top: 4px;">Uptime</div>
 					</td>

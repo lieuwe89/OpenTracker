@@ -152,6 +152,10 @@
 	width: 100%;
 }
 
+.ot-chart-container.ot-chart-small {
+	height: 200px;
+}
+
 /* ---- Grid ---- */
 .ot-grid-2 {
 	display: grid;

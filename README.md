@@ -16,12 +16,16 @@ A privacy-first WordPress plugin for local analytics and uptime monitoring. All 
 - Logs HTTP status codes and response times
 - Visual timeline in the dashboard showing the last 24 hours
 - Downtime event log with error details
+- Shows "—" instead of a percentage when no checks ran
+- Limitation: the site checks itself, so if the whole server is down no check runs and the outage is a gap, not a red bar. Use an external monitor to catch those
 
 ### 📈 Admin Dashboard
 - Clean, modern interface inside the WordPress admin panel
 - Stat cards: total visits, unique visitors, average retention, uptime percentage
-- Interactive line chart (Chart.js) showing visits over time
+- Interactive line charts (Chart.js) showing visits, unique visitors and average time on page per day — for the whole site or, after clicking a page, for that page
 - Top pages and top referrers tables
+- Countries listed separately for humans and for machines (datacenter + bots)
+- Landing pages from search engines (search engines do not pass on the search terms; use Google Search Console for those)
 - Date range filter (7 / 30 / 90 days)
 
 ### 📧 Monthly Reports
