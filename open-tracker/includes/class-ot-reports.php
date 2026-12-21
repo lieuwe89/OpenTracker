@@ -19,16 +19,23 @@ class OT_Reports {
 	const CRON_HOOK = 'ot_monthly_report';
 
 	/**
+	 * Months of raw analytics data to keep: a full year plus the same month a year earlier.
+	 */
+	const RETENTION_MONTHS = 13;
+
+	/**
 	 * Initialise hooks.
 	 */
 	public function __construct() {
 		add_action( self::CRON_HOOK, array( $this, 'generate_report' ) );
+		// Activation alone is not enough: a lost cron event would never come back.
+		add_action( 'init', array( __CLASS__, 'schedule' ) );
 	}
 
 	/**
 	 * Schedule the monthly report event.
 	 *
-	 * Called on plugin activation.
+	 * Called on plugin activation and on every init, so a lost event is restored.
 	 */
 	public static function schedule() {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
@@ -69,6 +76,10 @@ class OT_Reports {
 	 */
 	public function generate_report() {
 		global $wpdb;
+
+		// WP-Cron repeats after 30 days, which drifts and skips months; go back to the 1st.
+		self::unschedule();
+		self::schedule();
 
 		$stats = new OT_Stats();
 
@@ -247,7 +258,7 @@ class OT_Reports {
 			<hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;">
 			<p style="color: #94a3b8; font-size: 11px;">
 				This report was generated automatically by the OpenTracker plugin.
-				Raw analytics data older than 30 days has been cleaned up.
+				Raw analytics data older than <?php echo esc_html( self::RETENTION_MONTHS ); ?> months has been cleaned up.
 			</p>
 		</div>
 		<?php
@@ -255,12 +266,12 @@ class OT_Reports {
 	}
 
 	/**
-	 * Delete raw analytics data older than 30 days.
+	 * Delete raw analytics data older than RETENTION_MONTHS.
 	 */
 	private function cleanup_old_data() {
 		global $wpdb;
 
-		$cutoff = gmdate( 'Y-m-d H:i:s', strtotime( '-30 days' ) );
+		$cutoff = gmdate( 'Y-m-d H:i:s', strtotime( '-' . self::RETENTION_MONTHS . ' months' ) );
 
 		$visits_table     = $wpdb->prefix . 'ot_visits';
 		$heartbeats_table = $wpdb->prefix . 'ot_heartbeats';

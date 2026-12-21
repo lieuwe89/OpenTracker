@@ -31,7 +31,7 @@ A privacy-first WordPress plugin for local analytics and uptime monitoring. All 
 ### 📧 Monthly Reports
 - Automated email report sent to the site administrator
 - Includes a CSV attachment with raw visit data
-- Old data (30+ days) is cleaned up after each report
+- Old data (13+ months) is cleaned up after each report
 
 ## Installation
 
@@ -73,7 +73,7 @@ OpenTracker is designed with privacy in mind:
 - **External requests**: All data stays in your database. Chart.js is loaded from a CDN for the admin dashboard. If you set an IPinfo token, the visitor IP is sent to IPinfo Lite once per 30 days per address to look up its country and network; only the resulting labels are stored.
 - **Admin exclusion**: Logged-in administrators are not tracked.
 - **External tracking boundary**: HTTPS subdomains of the WordPress site are trusted automatically; unrelated static/custom sites must be approved explicitly in the plugin settings.
-- **Auto-cleanup**: Raw data older than 30 days is deleted after each monthly report.
+- **Auto-cleanup**: Raw data older than 13 months is deleted after each monthly report.
 
 ## Bot and Datacenter Traffic
 
