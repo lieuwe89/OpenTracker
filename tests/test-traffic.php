@@ -132,14 +132,19 @@ $do_body = '{"ip":"159.203.1.1","asn":"AS14061","as_name":"DigitalOcean, LLC","a
 ot_reset_lookup( 'tok123', 200, $do_body );
 $net = OT_Traffic::lookup_network( '159.203.1.1' );
 ot_assert_same( array( 'country_code' => 'US', 'asn' => 'AS14061', 'as_name' => 'DigitalOcean, LLC' ), $net, 'IPinfo Lite result is mapped.' );
-ot_assert_same( 'https://api.ipinfo.io/lite/159.203.1.1?token=tok123', $ot_http_url, 'IPinfo Lite URL is used.' );
+ot_assert_same( 'https://api.ipinfo.io/lite/159.203.1.0?token=tok123', $ot_http_url, 'IPinfo Lite gets the IPv4 address without its last octet.' );
 OT_Traffic::lookup_network( '159.203.1.1' );
 ot_assert_same( 1, $ot_http_calls, 'Second lookup is served from the transient.' );
+OT_Traffic::lookup_network( '159.203.1.200' );
+ot_assert_same( 1, $ot_http_calls, 'Address in the same /24 shares the cached lookup.' );
+ot_assert_same( array( 'ot_net_' . md5( '159.203.1.0' ) ), array_keys( $ot_transients ), 'Cache key is built from the shortened address.' );
 
 ot_reset_lookup( 'tok123', 200, $do_body );
-$net = OT_Traffic::lookup_network( '2604:a880::1' );
+$net = OT_Traffic::lookup_network( '2604:a880:4:5:6:7:8:9' );
 ot_assert_same( 'AS14061', $net['asn'], 'IPv6 lookup works.' );
-ot_assert_same( 'https://api.ipinfo.io/lite/2604%3Aa880%3A%3A1?token=tok123', $ot_http_url, 'IPv6 address is URL-encoded.' );
+ot_assert_same( 'https://api.ipinfo.io/lite/2604%3Aa880%3A4%3A%3A?token=tok123', $ot_http_url, 'IPinfo Lite gets the first 48 bits of the IPv6 address, URL-encoded.' );
+OT_Traffic::lookup_network( '2604:a880::5' );
+ot_assert_same( 'https://api.ipinfo.io/lite/2604%3Aa880%3A%3A?token=tok123', $ot_http_url, 'Compressed IPv6 address is shortened too.' );
 
 ot_reset_lookup( 'tok123', 429, '{"error":"rate limited"}' );
 $net = OT_Traffic::lookup_network( '159.203.1.1' );

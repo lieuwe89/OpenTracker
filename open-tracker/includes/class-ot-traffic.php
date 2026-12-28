@@ -148,6 +148,8 @@ class OT_Traffic {
 		if ( '' === $token ) {
 			$net = $empty;
 		} else {
+			// Only the shortened address leaves the site or ends up in a cache key.
+			$ip  = self::shorten_ip( $ip );
 			$key = 'ot_net_' . md5( $ip );
 			$net = get_transient( $key );
 			if ( ! is_array( $net ) ) {
@@ -165,9 +167,22 @@ class OT_Traffic {
 	}
 
 	/**
+	 * Zero the last octet (IPv4) or the last 80 bits (IPv6) of an address.
+	 *
+	 * @param string $ip Valid IP address.
+	 * @return string Shortened IP address.
+	 */
+	private static function shorten_ip( $ip ) {
+		$bytes = inet_pton( $ip );
+		$size  = strlen( $bytes );
+
+		return inet_ntop( str_pad( substr( $bytes, 0, 4 === $size ? 3 : 6 ), $size, "\0" ) );
+	}
+
+	/**
 	 * Call IPinfo Lite with a 1 s timeout.
 	 *
-	 * @param string $ip    Public IP.
+	 * @param string $ip    Shortened public IP.
 	 * @param string $token API token.
 	 * @return array|null Network data, or null on any failure.
 	 */

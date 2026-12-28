@@ -70,7 +70,7 @@ OpenTracker is designed with privacy in mind:
 
 - **IP anonymisation**: The last octet (IPv4) or last 80 bits (IPv6) are zeroed before hashing. Raw IP addresses are never stored.
 - **First-party analytics cookies**: The tracker stores an `ot_visitor` identifier for up to 365 days and an `ot_session` identifier for the browser session. Both use `SameSite=Lax` and stay on the tracked site.
-- **External requests**: All data stays in your database. Chart.js is loaded from a CDN for the admin dashboard. If you set an IPinfo token, the visitor IP is sent to IPinfo Lite once per 30 days per address to look up its country and network; only the resulting labels are stored.
+- **External requests**: All data stays in your database. Chart.js is loaded from a CDN for the admin dashboard. If you set an IPinfo token, the shortened visitor IP (last octet, or last 80 bits for IPv6, zeroed) is sent to IPinfo Lite to look up its country and network. The result is cached for 30 days under a hash of that shortened address; the full IP never leaves your site.
 - **Admin exclusion**: Logged-in administrators are not tracked.
 - **External tracking boundary**: HTTPS subdomains of the WordPress site are trusted automatically; unrelated static/custom sites must be approved explicitly in the plugin settings.
 - **Auto-cleanup**: Raw data older than 13 months is deleted after each monthly report.
